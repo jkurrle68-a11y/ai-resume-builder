@@ -331,6 +331,80 @@ details[open] summary {
   color: #ccc;
 }
 
+/* Modal */
+.modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal-content {
+  background: white;
+  padding: 20px;
+  border-radius: 8px;
+  max-width: 320px;
+  text-align: center;
+}
+
+.modal-content h3 {
+  margin-bottom: 12px;
+  color: #856404;
+}
+
+.modal-content p {
+  margin-bottom: 16px;
+  color: #666;
+  font-size: 13px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+/* Scraped details */
+.scraped-details {
+  margin-bottom: 12px;
+}
+
+.scraped-details .form-group {
+  margin-bottom: 8px;
+}
+
+.scraped-details input {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.scraped-details input[readonly] {
+  background: #f8f9fa;
+  color: #666;
+}
+
+/* Download sections */
+.download-section {
+  margin-bottom: 12px;
+}
+
+.download-section:last-child {
+  margin-bottom: 0;
+}
+
+.download-section h4 {
+  font-size: 12px;
+  font-weight: 600;
+  color: #155724;
+  margin-bottom: 6px;
+}
+
 /* Utilities */
 .text-center {
   text-align: center;

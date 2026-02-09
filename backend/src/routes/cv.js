@@ -1,15 +1,15 @@
 const express = require('express');
 const { runQuery, getOne, getAll } = require('../models/database');
 const { authMiddleware } = require('../middleware/auth');
-const { generateCVContent, extractJobDetails } = require('../services/openai');
-const { generateDocx, generatePdf } = require('../services/cvGenerator');
+const { generateCVContent, generateCoverLetter, extractJobDetails } = require('../services/openai');
+const { generateDocx, generatePdf, generateCoverLetterDocx, generateCoverLetterPdf } = require('../services/cvGenerator');
 
 const router = express.Router();
 
-// Generate CV from job description
+// Generate CV and Cover Letter from job description
 router.post('/generate', authMiddleware, async (req, res) => {
   try {
-    const { jobDescription, jdLink } = req.body;
+    const { jobDescription, jdLink, jobTitle: providedJobTitle, companyName: providedCompanyName } = req.body;
 
     if (!jobDescription) {
       return res.status(400).json({ error: 'Job description is required' });
@@ -37,11 +37,6 @@ router.post('/generate', authMiddleware, async (req, res) => {
       [req.user.id]
     );
 
-    const skills = await getAll(
-      'SELECT * FROM skills WHERE user_id = ?',
-      [req.user.id]
-    );
-
     const additionalInfo = await getAll(
       'SELECT * FROM additional_info WHERE user_id = ?',
       [req.user.id]
@@ -52,54 +47,74 @@ router.post('/generate', authMiddleware, async (req, res) => {
       employmentHistory,
       education,
       certifications,
-      skills,
       additionalInfo
     };
 
-    // Generate CV content using OpenAI
-    const cvContent = await generateCVContent(userProfile, jobDescription);
+    // Extract job details if not provided
+    let jobTitle = providedJobTitle;
+    let companyName = providedCompanyName;
+    
+    if (!jobTitle || !companyName || jobTitle === 'Unknown Position' || companyName === 'Unknown Company') {
+      const extractedDetails = await extractJobDetails(jobDescription);
+      jobTitle = providedJobTitle && providedJobTitle !== 'Unknown Position' ? providedJobTitle : extractedDetails.jobTitle;
+      companyName = providedCompanyName && providedCompanyName !== 'Unknown Company' ? providedCompanyName : extractedDetails.companyName;
+    }
 
-    // Extract job details
-    const jobDetails = await extractJobDetails(jobDescription);
+    // Generate CV content and cover letter using OpenAI
+    const [cvContent, coverLetterContent] = await Promise.all([
+      generateCVContent(userProfile, jobDescription),
+      generateCoverLetter(userProfile, jobDescription, jobTitle, companyName)
+    ]);
 
-    // Generate DOCX and PDF
-    const [docxResult, pdfResult] = await Promise.all([
-      generateDocx(cvContent, user),
-      generatePdf(cvContent, user)
+    // Generate file names based on user name
+    const resumeFilename = `${user.full_name}_Resume`;
+    const coverLetterFilename = `${user.full_name}_Cover Letter`;
+
+    // Generate DOCX and PDF for both resume and cover letter
+    const [docxResult, pdfResult, coverLetterDocxResult, coverLetterPdfResult] = await Promise.all([
+      generateDocx(cvContent, user, resumeFilename),
+      generatePdf(cvContent, user, resumeFilename),
+      generateCoverLetterDocx(coverLetterContent, user, coverLetterFilename),
+      generateCoverLetterPdf(coverLetterContent, user, coverLetterFilename)
     ]);
 
     // Save application record
     const result = await runQuery(
-      `INSERT INTO applications (user_id, job_title, company_name, jd_link, jd_content, cv_doc_path, cv_pdf_path)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO applications (user_id, job_title, company_name, jd_link, jd_content, cv_doc_path, cv_pdf_path, cover_letter_doc_path, cover_letter_pdf_path)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
-        jobDetails.jobTitle,
-        jobDetails.companyName,
+        jobTitle,
+        companyName,
         jdLink || '',
         jobDescription,
         docxResult.filename,
-        pdfResult.filename
+        pdfResult.filename,
+        coverLetterDocxResult.filename,
+        coverLetterPdfResult.filename
       ]
     );
 
     const application = await getOne('SELECT * FROM applications WHERE id = ?', [result.lastID]);
 
     res.json({
-      message: 'CV generated successfully',
+      message: 'Resume and Cover Letter generated successfully',
       application: {
         id: application.id,
         jobTitle: application.job_title,
         companyName: application.company_name,
         appliedAt: application.applied_at,
         cvDocUrl: `/uploads/${docxResult.filename}`,
-        cvPdfUrl: `/uploads/${pdfResult.filename}`
+        cvPdfUrl: `/uploads/${pdfResult.filename}`,
+        coverLetterDocUrl: `/uploads/${coverLetterDocxResult.filename}`,
+        coverLetterPdfUrl: `/uploads/${coverLetterPdfResult.filename}`
       },
-      cvContent
+      cvContent,
+      coverLetterContent
     });
   } catch (error) {
     console.error('CV generation error:', error);
-    res.status(500).json({ error: error.message || 'Failed to generate CV' });
+    res.status(500).json({ error: error.message || 'Failed to generate documents' });
   }
 });
 

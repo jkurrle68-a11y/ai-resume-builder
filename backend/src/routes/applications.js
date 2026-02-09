@@ -4,6 +4,30 @@ const { authMiddleware, adminMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
 
+// Check for duplicate application (same company in last 2 weeks)
+router.get('/check-duplicate', authMiddleware, async (req, res) => {
+  try {
+    const { companyName } = req.query;
+    
+    if (!companyName) {
+      return res.json({ isDuplicate: false });
+    }
+
+    const result = await getOne(
+      `SELECT COUNT(*) as count FROM applications 
+       WHERE user_id = ? 
+       AND LOWER(company_name) = LOWER(?)
+       AND applied_at >= DATE('now', '-14 days')`,
+      [req.user.id, companyName]
+    );
+
+    res.json({ isDuplicate: result.count > 0 });
+  } catch (error) {
+    console.error('Duplicate check error:', error);
+    res.status(500).json({ error: 'Failed to check for duplicates' });
+  }
+});
+
 // Get application history with filtering
 router.get('/', authMiddleware, async (req, res) => {
   try {
@@ -55,6 +79,8 @@ router.get('/', authMiddleware, async (req, res) => {
       status: app.status,
       cvDocUrl: app.cv_doc_path ? `/uploads/${app.cv_doc_path}` : null,
       cvPdfUrl: app.cv_pdf_path ? `/uploads/${app.cv_pdf_path}` : null,
+      coverLetterDocUrl: app.cover_letter_doc_path ? `/uploads/${app.cover_letter_doc_path}` : null,
+      coverLetterPdfUrl: app.cover_letter_pdf_path ? `/uploads/${app.cover_letter_pdf_path}` : null,
       notes: app.notes
     }));
 

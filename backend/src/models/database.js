@@ -75,10 +75,16 @@ function initDatabase() {
           date_obtained TEXT,
           expiry_date TEXT,
           credential_id TEXT,
+          credly_link TEXT,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )
       `);
+
+      // Add credly_link column if it doesn't exist (for existing databases)
+      database.run(`ALTER TABLE certifications ADD COLUMN credly_link TEXT`, (err) => {
+        // Ignore error if column already exists
+      });
 
       // Skills table
       database.run(`
@@ -111,17 +117,23 @@ function initDatabase() {
           user_id INTEGER NOT NULL,
           job_title TEXT,
           company_name TEXT,
-          jd_link TEXT NOT NULL,
+          jd_link TEXT,
           jd_content TEXT,
           cv_doc_path TEXT,
           cv_pdf_path TEXT,
+          cover_letter_doc_path TEXT,
+          cover_letter_pdf_path TEXT,
           applied_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           status TEXT DEFAULT 'generated',
           notes TEXT,
           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )
-      `, (err) => {
-        if (err) reject(err);
+      `);
+
+      // Add cover letter columns if they don't exist (for existing databases)
+      database.run(`ALTER TABLE applications ADD COLUMN cover_letter_doc_path TEXT`, (err) => {});
+      database.run(`ALTER TABLE applications ADD COLUMN cover_letter_pdf_path TEXT`, (err) => {
+        if (err && !err.message.includes('duplicate')) reject(err);
         else resolve();
       });
     });
