@@ -6,7 +6,12 @@ const { v4: uuidv4 } = require('uuid');
 
 const UPLOAD_DIR = path.join(__dirname, '..', '..', 'uploads');
 
-async function generateDocx(cvContent, userInfo) {
+// Helper function to sanitize filename
+function sanitizeFilename(name) {
+  return name.replace(/[^a-zA-Z0-9\s]/g, '').replace(/\s+/g, '_').trim();
+}
+
+async function generateDocx(cvContent, userInfo, customFilename = null) {
   const sections = [];
 
   // Header with contact info
@@ -215,14 +220,14 @@ async function generateDocx(cvContent, userInfo) {
   });
 
   const buffer = await Packer.toBuffer(doc);
-  const filename = `cv_${uuidv4()}.docx`;
+  const filename = customFilename ? `${sanitizeFilename(customFilename)}_${uuidv4()}.docx` : `cv_${uuidv4()}.docx`;
   const filepath = path.join(UPLOAD_DIR, filename);
   await fs.writeFile(filepath, buffer);
 
   return { filename, filepath };
 }
 
-async function generatePdf(cvContent, userInfo) {
+async function generatePdf(cvContent, userInfo, customFilename = null) {
   const pdfDoc = await PDFDocument.create();
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
@@ -359,11 +364,209 @@ async function generatePdf(cvContent, userInfo) {
   }
 
   const pdfBytes = await pdfDoc.save();
-  const filename = `cv_${uuidv4()}.pdf`;
+  const filename = customFilename ? `${sanitizeFilename(customFilename)}_${uuidv4()}.pdf` : `cv_${uuidv4()}.pdf`;
   const filepath = path.join(UPLOAD_DIR, filename);
   await fs.writeFile(filepath, pdfBytes);
 
   return { filename, filepath };
 }
 
-module.exports = { generateDocx, generatePdf };
+// Generate Cover Letter DOCX
+async function generateCoverLetterDocx(coverLetterContent, userInfo, customFilename = null) {
+  const sections = [];
+
+  // Header with contact info
+  sections.push(
+    new Paragraph({
+      children: [
+        new TextRun({ text: userInfo.full_name, bold: true, size: 28 })
+      ],
+      alignment: AlignmentType.LEFT,
+      spacing: { after: 100 }
+    })
+  );
+
+  // Contact line
+  const contactParts = [];
+  if (userInfo.email) contactParts.push(userInfo.email);
+  if (userInfo.phone_number) contactParts.push(userInfo.phone_number);
+  if (userInfo.address) contactParts.push(userInfo.address);
+
+  sections.push(
+    new Paragraph({
+      children: [new TextRun({ text: contactParts.join(' | '), size: 20 })],
+      alignment: AlignmentType.LEFT,
+      spacing: { after: 300 }
+    })
+  );
+
+  // Date
+  const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  sections.push(
+    new Paragraph({
+      children: [new TextRun({ text: today, size: 22 })],
+      spacing: { after: 300 }
+    })
+  );
+
+  // Salutation
+  sections.push(
+    new Paragraph({
+      children: [new TextRun({ text: coverLetterContent.salutation || 'Dear Hiring Manager,', size: 22 })],
+      spacing: { after: 200 }
+    })
+  );
+
+  // Body paragraphs
+  const paragraphs = [
+    coverLetterContent.opening,
+    coverLetterContent.body,
+    coverLetterContent.companyFit,
+    coverLetterContent.closing
+  ].filter(Boolean);
+
+  for (const para of paragraphs) {
+    sections.push(
+      new Paragraph({
+        children: [new TextRun({ text: para, size: 22 })],
+        spacing: { after: 200 }
+      })
+    );
+  }
+
+  // Sign off
+  sections.push(
+    new Paragraph({
+      children: [new TextRun({ text: coverLetterContent.signoff || 'Sincerely,', size: 22 })],
+      spacing: { before: 200, after: 100 }
+    })
+  );
+
+  sections.push(
+    new Paragraph({
+      children: [new TextRun({ text: userInfo.full_name, size: 22 })],
+      spacing: { after: 100 }
+    })
+  );
+
+  const doc = new Document({
+    sections: [{
+      properties: {
+        page: {
+          margin: {
+            top: 1080,
+            right: 1080,
+            bottom: 1080,
+            left: 1080
+          }
+        }
+      },
+      children: sections
+    }]
+  });
+
+  const buffer = await Packer.toBuffer(doc);
+  const filename = customFilename ? `${sanitizeFilename(customFilename)}_${uuidv4()}.docx` : `cover_letter_${uuidv4()}.docx`;
+  const filepath = path.join(UPLOAD_DIR, filename);
+  await fs.writeFile(filepath, buffer);
+
+  return { filename, filepath };
+}
+
+// Generate Cover Letter PDF
+async function generateCoverLetterPdf(coverLetterContent, userInfo, customFilename = null) {
+  const pdfDoc = await PDFDocument.create();
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+  let page = pdfDoc.addPage([612, 792]); // Letter size
+  const { height } = page.getSize();
+  let y = height - 72;
+  const margin = 72;
+  const lineHeight = 16;
+
+  const drawText = (text, options = {}) => {
+    const {
+      x = margin,
+      size = 11,
+      bold = false,
+      color = rgb(0, 0, 0),
+      maxWidth = 468
+    } = options;
+
+    const usedFont = bold ? boldFont : font;
+
+    // Simple text wrapping
+    const words = text.split(' ');
+    let line = '';
+    const lines = [];
+
+    for (const word of words) {
+      const testLine = line + word + ' ';
+      const testWidth = usedFont.widthOfTextAtSize(testLine, size);
+      if (testWidth > maxWidth && line !== '') {
+        lines.push(line.trim());
+        line = word + ' ';
+      } else {
+        line = testLine;
+      }
+    }
+    lines.push(line.trim());
+
+    for (const l of lines) {
+      if (y < 72) {
+        page = pdfDoc.addPage([612, 792]);
+        y = height - 72;
+      }
+      page.drawText(l, { x, y, size, font: usedFont, color });
+      y -= lineHeight;
+    }
+  };
+
+  // Header
+  drawText(userInfo.full_name, { size: 14, bold: true });
+  y -= 5;
+
+  // Contact
+  const contactParts = [userInfo.email, userInfo.phone_number, userInfo.address].filter(Boolean);
+  const contactText = contactParts.join(' | ');
+  drawText(contactText, { size: 10 });
+  y -= 20;
+
+  // Date
+  const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  drawText(today, { size: 11 });
+  y -= 20;
+
+  // Salutation
+  drawText(coverLetterContent.salutation || 'Dear Hiring Manager,', { size: 11 });
+  y -= 10;
+
+  // Body paragraphs
+  const paragraphs = [
+    coverLetterContent.opening,
+    coverLetterContent.body,
+    coverLetterContent.companyFit,
+    coverLetterContent.closing
+  ].filter(Boolean);
+
+  for (const para of paragraphs) {
+    drawText(para);
+    y -= 10;
+  }
+
+  // Sign off
+  y -= 10;
+  drawText(coverLetterContent.signoff || 'Sincerely,', { size: 11 });
+  y -= 5;
+  drawText(userInfo.full_name, { size: 11 });
+
+  const pdfBytes = await pdfDoc.save();
+  const filename = customFilename ? `${sanitizeFilename(customFilename)}_${uuidv4()}.pdf` : `cover_letter_${uuidv4()}.pdf`;
+  const filepath = path.join(UPLOAD_DIR, filename);
+  await fs.writeFile(filepath, pdfBytes);
+
+  return { filename, filepath };
+}
+
+module.exports = { generateDocx, generatePdf, generateCoverLetterDocx, generateCoverLetterPdf };

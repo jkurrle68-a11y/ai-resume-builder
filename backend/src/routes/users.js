@@ -199,16 +199,16 @@ router.delete('/education/:id', authMiddleware, async (req, res) => {
 // Certifications CRUD
 router.post('/certifications', authMiddleware, async (req, res) => {
   try {
-    const { name, issuer, date_obtained, expiry_date, credential_id } = req.body;
+    const { name, issuer, date_obtained, expiry_date, credential_id, credly_link } = req.body;
     
     if (!name) {
       return res.status(400).json({ error: 'Certification name is required' });
     }
 
     const result = await runQuery(
-      `INSERT INTO certifications (user_id, name, issuer, date_obtained, expiry_date, credential_id)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [req.user.id, name, issuer || '', date_obtained || '', expiry_date || '', credential_id || '']
+      `INSERT INTO certifications (user_id, name, issuer, date_obtained, expiry_date, credential_id, credly_link)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [req.user.id, name, issuer || '', date_obtained || '', expiry_date || '', credential_id || '', credly_link || '']
     );
 
     const cert = await getOne('SELECT * FROM certifications WHERE id = ?', [result.lastID]);

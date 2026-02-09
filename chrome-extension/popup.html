@@ -88,7 +88,20 @@
           Scrape Job Description
         </button>
         <div id="scrapedInfo" class="scraped-info hidden">
-          <p><strong>Detected:</strong> <span id="detectedJob">-</span></p>
+          <div class="scraped-details">
+            <div class="form-group">
+              <label for="scrapedJobTitle">Job Title</label>
+              <input type="text" id="scrapedJobTitle" placeholder="Detected job title...">
+            </div>
+            <div class="form-group">
+              <label for="scrapedCompanyName">Company Name</label>
+              <input type="text" id="scrapedCompanyName" placeholder="Detected company name...">
+            </div>
+            <div class="form-group">
+              <label for="scrapedJobLink">Job Link</label>
+              <input type="text" id="scrapedJobLink" placeholder="Job posting URL..." readonly>
+            </div>
+          </div>
           <textarea id="jdContent" rows="6" placeholder="Job description will appear here..."></textarea>
         </div>
       </div>
@@ -97,6 +110,10 @@
       <div class="section">
         <details>
           <summary>Or paste manually</summary>
+          <div class="form-group">
+            <label for="manualCompanyName">Company Name *</label>
+            <input type="text" id="manualCompanyName" placeholder="Company name">
+          </div>
           <textarea id="manualJd" rows="4" placeholder="Paste job description here..."></textarea>
           <input type="text" id="manualJdLink" placeholder="Job posting URL (optional)" class="mt-2">
         </details>
@@ -108,35 +125,71 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
           </svg>
-          Generate Tailored CV
+          Generate Resume & Cover Letter
         </button>
+      </div>
+
+      <!-- Duplicate Warning Modal -->
+      <div id="duplicateModal" class="modal hidden">
+        <div class="modal-content">
+          <h3>⚠️ Duplicate Application</h3>
+          <p id="duplicateMessage">You have already applied to this company in the last 2 weeks.</p>
+          <div class="modal-actions">
+            <button id="cancelDuplicate" class="btn btn-secondary">Cancel</button>
+            <button id="proceedDuplicate" class="btn btn-primary">Proceed Anyway</button>
+          </div>
+        </div>
       </div>
 
       <!-- Status/Result Section -->
       <div id="statusSection" class="section hidden">
         <div id="loadingIndicator" class="loading hidden">
           <div class="spinner"></div>
-          <span>Generating your tailored CV...</span>
+          <span>Generating your tailored Resume & Cover Letter...</span>
         </div>
         <div id="resultSection" class="result hidden">
-          <h3>✅ CV Generated!</h3>
-          <div class="download-buttons">
-            <a id="downloadDoc" href="#" class="btn btn-primary btn-sm" download>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="7 10 12 15 17 10"/>
-                <line x1="12" y1="15" x2="12" y2="3"/>
-              </svg>
-              Download DOCX
-            </a>
-            <a id="downloadPdf" href="#" class="btn btn-secondary btn-sm" download>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="7 10 12 15 17 10"/>
-                <line x1="12" y1="15" x2="12" y2="3"/>
-              </svg>
-              Download PDF
-            </a>
+          <h3>✅ Documents Generated!</h3>
+          <div class="download-section">
+            <h4>Resume</h4>
+            <div class="download-buttons">
+              <a id="downloadResumeDoc" href="#" class="btn btn-primary btn-sm" download>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                DOCX
+              </a>
+              <a id="downloadResumePdf" href="#" class="btn btn-secondary btn-sm" download>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                PDF
+              </a>
+            </div>
+          </div>
+          <div class="download-section">
+            <h4>Cover Letter</h4>
+            <div class="download-buttons">
+              <a id="downloadCoverLetterDoc" href="#" class="btn btn-primary btn-sm" download>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                DOCX
+              </a>
+              <a id="downloadCoverLetterPdf" href="#" class="btn btn-secondary btn-sm" download>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                PDF
+              </a>
+            </div>
           </div>
         </div>
         <div id="errorSection" class="error hidden">

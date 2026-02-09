@@ -10,6 +10,9 @@ let authToken = null;
 let currentUser = null;
 let currentJd = null;
 let currentJdLink = null;
+let currentJobTitle = null;
+let currentCompanyName = null;
+let pendingGenerateCallback = null;
 
 // DOM Elements
 const authView = document.getElementById('authView');
@@ -181,6 +184,26 @@ function setupEventListeners() {
     e.preventDefault();
     chrome.tabs.create({ url: config.dashboardUrl });
   });
+
+  // Duplicate modal buttons
+  document.getElementById('cancelDuplicate').addEventListener('click', hideDuplicateModal);
+  document.getElementById('proceedDuplicate').addEventListener('click', () => {
+    hideDuplicateModal();
+    if (pendingGenerateCallback) {
+      pendingGenerateCallback();
+    }
+  });
+
+  // Update state when scraped fields change
+  document.getElementById('scrapedJobTitle')?.addEventListener('input', (e) => {
+    currentJobTitle = e.target.value;
+  });
+  document.getElementById('scrapedCompanyName')?.addEventListener('input', (e) => {
+    currentCompanyName = e.target.value;
+  });
+  document.getElementById('manualCompanyName')?.addEventListener('input', (e) => {
+    currentCompanyName = e.target.value;
+  });
 }
 
 // Handle login
@@ -267,11 +290,16 @@ async function handleScrape() {
     });
 
     if (results && results[0] && results[0].result) {
-      const { jobDescription, jobTitle } = results[0].result;
+      const { jobDescription, jobTitle, companyName, url } = results[0].result;
       currentJd = jobDescription;
+      currentJobTitle = jobTitle;
+      currentCompanyName = companyName;
+      currentJdLink = url || tab.url;
 
       document.getElementById('scrapedInfo').classList.remove('hidden');
-      document.getElementById('detectedJob').textContent = jobTitle || 'Job posting detected';
+      document.getElementById('scrapedJobTitle').value = jobTitle || '';
+      document.getElementById('scrapedCompanyName').value = companyName || '';
+      document.getElementById('scrapedJobLink').value = currentJdLink || '';
       document.getElementById('jdContent').value = jobDescription;
 
       updateGenerateButton();
@@ -376,22 +404,69 @@ function updateGenerateButton() {
   btn.disabled = !(currentJd || jdContent || manualJd);
 }
 
+// Check for duplicate applications
+async function checkDuplicateApplication(companyName) {
+  try {
+    const response = await fetch(`${config.apiUrl}/api/applications/check-duplicate?companyName=${encodeURIComponent(companyName)}`, {
+      headers: { 'Authorization': `Bearer ${authToken}` }
+    });
+    const data = await response.json();
+    return data.isDuplicate;
+  } catch (error) {
+    console.error('Duplicate check error:', error);
+    return false;
+  }
+}
+
+// Show duplicate warning modal
+function showDuplicateModal(companyName, callback) {
+  const modal = document.getElementById('duplicateModal');
+  document.getElementById('duplicateMessage').textContent = 
+    `You have already applied to "${companyName}" in the last 2 weeks. Are you sure you want to proceed?`;
+  modal.classList.remove('hidden');
+  pendingGenerateCallback = callback;
+}
+
+// Hide duplicate modal
+function hideDuplicateModal() {
+  document.getElementById('duplicateModal').classList.add('hidden');
+  pendingGenerateCallback = null;
+}
+
 // Handle generate
-async function handleGenerate() {
+async function handleGenerate(skipDuplicateCheck = false) {
   const btn = document.getElementById('generateBtn');
   const statusSection = document.getElementById('statusSection');
   const loadingIndicator = document.getElementById('loadingIndicator');
   const resultSection = document.getElementById('resultSection');
   const errorSection = document.getElementById('errorSection');
 
-  // Get JD content
+  // Get JD content and company name
   const jdContent = document.getElementById('jdContent')?.value || 
                     document.getElementById('manualJd')?.value || 
                     currentJd;
+  
+  const companyName = document.getElementById('scrapedCompanyName')?.value || 
+                      document.getElementById('manualCompanyName')?.value || 
+                      currentCompanyName || '';
+
+  const jobTitle = document.getElementById('scrapedJobTitle')?.value || currentJobTitle || '';
+  const jdLink = document.getElementById('scrapedJobLink')?.value || 
+                 document.getElementById('manualJdLink')?.value || 
+                 currentJdLink || '';
 
   if (!jdContent) {
     alert('Please scrape or enter a job description first');
     return;
+  }
+
+  // Check for duplicate application
+  if (!skipDuplicateCheck && companyName) {
+    const isDuplicate = await checkDuplicateApplication(companyName);
+    if (isDuplicate) {
+      showDuplicateModal(companyName, () => handleGenerate(true));
+      return;
+    }
   }
 
   // Show loading
@@ -410,19 +485,33 @@ async function handleGenerate() {
       },
       body: JSON.stringify({
         jobDescription: jdContent,
-        jdLink: currentJdLink || document.getElementById('manualJdLink')?.value || ''
+        jdLink: jdLink,
+        jobTitle: jobTitle,
+        companyName: companyName
       })
     });
 
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Failed to generate CV');
+    if (!response.ok) throw new Error(data.error || 'Failed to generate documents');
 
     // Show result
     loadingIndicator.classList.add('hidden');
     resultSection.classList.remove('hidden');
 
-    document.getElementById('downloadDoc').href = `${config.apiUrl}${data.application.cvDocUrl}`;
-    document.getElementById('downloadPdf').href = `${config.apiUrl}${data.application.cvPdfUrl}`;
+    // Set resume download links
+    document.getElementById('downloadResumeDoc').href = `${config.apiUrl}${data.application.cvDocUrl}`;
+    document.getElementById('downloadResumePdf').href = `${config.apiUrl}${data.application.cvPdfUrl}`;
+    
+    // Set cover letter download links
+    document.getElementById('downloadCoverLetterDoc').href = `${config.apiUrl}${data.application.coverLetterDocUrl}`;
+    document.getElementById('downloadCoverLetterPdf').href = `${config.apiUrl}${data.application.coverLetterPdfUrl}`;
+
+    // Set download file names
+    const fullName = currentUser?.full_name || 'User';
+    document.getElementById('downloadResumeDoc').download = `${fullName}_Resume.docx`;
+    document.getElementById('downloadResumePdf').download = `${fullName}_Resume.pdf`;
+    document.getElementById('downloadCoverLetterDoc').download = `${fullName}_Cover Letter.docx`;
+    document.getElementById('downloadCoverLetterPdf').download = `${fullName}_Cover Letter.pdf`;
 
   } catch (error) {
     loadingIndicator.classList.add('hidden');

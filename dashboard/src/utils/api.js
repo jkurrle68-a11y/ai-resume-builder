@@ -75,8 +75,8 @@ export const usersAPI = {
 
 // CV API
 export const cvAPI = {
-  generate: (jobDescription, jdLink) => 
-    api.post('/cv/generate', { jobDescription, jdLink }),
+  generate: (jobDescription, jdLink, companyName) => 
+    api.post('/cv/generate', { jobDescription, jdLink, companyName }),
   preview: (jobDescription) => 
     api.post('/cv/preview', { jobDescription }),
   downloadDocUrl: (applicationId) => 
@@ -92,6 +92,7 @@ export const applicationsAPI = {
   getOne: (id) => api.get(`/applications/${id}`),
   update: (id, data) => api.put(`/applications/${id}`, data),
   delete: (id) => api.delete(`/applications/${id}`),
+  checkDuplicate: (companyName) => api.get('/applications/check-duplicate', { params: { companyName } }),
   
   // Admin
   getAllAdmin: (params = {}) => api.get('/applications/admin/all', { params })
